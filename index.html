@@ -51,6 +51,7 @@ input[type=checkbox]{display:inline-block;width:17px;height:17px;margin:0;accent
 .btn.danger{color:var(--dg);border-color:#efc3be}
 .btn.danger:hover:not(:disabled){background:var(--dgs)}
 .btn.danger.solid{background:var(--dg);color:#fff;border-color:var(--dg)}
+.btn.danger.solid:disabled{opacity:.45}
 .btn.ghost{border-color:transparent;background:transparent}
 .btn.ghost:hover{background:rgba(0,0,0,.04)}
 .btn.sm{height:30px;padding:0 10px;font-size:12.5px}
@@ -1361,7 +1362,8 @@ function saleCancel(id) {
    ===================================================================== */
 function viewProdutos() {
   const n = prodList().length;
-  setHead("Produtos", `${n} ${n === 1 ? "produto cadastrado" : "produtos cadastrados"}`, `<button class="btn primary" onclick="App.prodForm()">+ Novo produto</button>`);
+  setHead("Produtos", `${n} ${n === 1 ? "produto cadastrado" : "produtos cadastrados"}`,
+    `<div style="display:flex;gap:8px">${n ? `<button class="btn danger" onclick="App.prodDelAll()">Excluir todos</button>` : ""}<button class="btn primary" onclick="App.prodForm()">+ Novo produto</button></div>`);
   const drafts = prodList().filter(p => p.draft).length;
   V().innerHTML = `
     ${drafts ? `<div class="alert-bar"><span><b>${drafts}</b> ${drafts === 1 ? "produto importado das entregas precisa" : "produtos importados das entregas precisam"} de preço de venda, categoria e comissão. ${drafts === 1 ? "Ele fica" : "Eles ficam"} fora do PDV até você completar.</span><button class="link" onclick="App.prodOnlyDrafts()">${S.prodDrafts ? "Mostrar todos" : "Ver só esses"}</button></div>` : ""}
@@ -1458,6 +1460,26 @@ function prodDel(id) {
   confirmBox("Excluir produto", `Excluir <b>${esc(p.name)}</b>? O histórico de vendas continua salvo.`, "Excluir", async () => {
     await remove(ref(db, `${ROOT}/products/${id}`)); toast("Produto excluído.");
   });
+}
+function prodDelAll() {
+  const n = prodList().length; if (!n) return;
+  openModal("Excluir todos os produtos", `
+    <div class="alert-bar dg" style="margin:0 0 14px"><span>Isso apaga <b>${n} ${n === 1 ? "produto" : "produtos"}</b> de uma vez, com estoque e preços. <b>Não dá para desfazer.</b></span></div>
+    <p class="muted" style="margin-bottom:12px">O histórico de vendas continua salvo. As categorias e os vendedores também continuam; só a lista de produtos liberados de cada vendedor é zerada.</p>
+    <label>Para confirmar, digite <b style="color:var(--dg)">EXCLUIR</b><input id="delAllTxt" autocomplete="off" oninput="document.getElementById('delAllBtn').disabled = this.value.trim().toUpperCase() !== 'EXCLUIR'"></label>`,
+    `<button class="btn" onclick="App.closeModal()">Cancelar</button><button class="btn danger solid" id="delAllBtn" disabled onclick="App.prodDelAllSave()">Excluir todos</button>`);
+}
+async function prodDelAllSave() {
+  if (document.getElementById("delAllTxt")?.value.trim().toUpperCase() !== "EXCLUIR") return;
+  const btn = document.getElementById("delAllBtn"); btn.disabled = true; btn.textContent = "Excluindo…";
+  const n = prodList().length;
+  const upd = { products: null };
+  Object.entries(S.users || {}).forEach(([uid, u]) => { if (u.products) upd[`users/${uid}/products`] = null; });
+  try {
+    await update(ref(db, ROOT), upd);
+    S.cart = {}; S.prodDrafts = false;
+    closeModal(); toast(`${n} ${n === 1 ? "produto excluído" : "produtos excluídos"}.`, "ok");
+  } catch (e) { toast(errMsg(e), "err"); btn.disabled = false; btn.textContent = "Excluir todos"; }
 }
 function stockForm(id) {
   const p = S.prods[id]; S.stockMode = "in";
@@ -2326,7 +2348,7 @@ window.App = {
   prodSearch: v => { S.prodSearch = v; renderProdTable(); }, prodCat: v => { S.prodCat = v; renderProdTable(); },
   importRemove, importsAll: () => { S.dv.allImports = !S.dv.allImports; viewEntregas(); },
   prodOnlyDrafts: () => { S.prodDrafts = !S.prodDrafts; viewProdutos(); },
-  prodForm, prodPreview, prodSave, prodDel, stockForm, stockMode, stockSave,
+  prodForm, prodPreview, prodSave, prodDel, prodDelAll, prodDelAllSave, stockForm, stockMode, stockSave,
   catAdd, catRename, catRenameSave, catDel,
   sellerCreate, sellerProds, spAll, spOne, spCat, sellerProdsSave, sellerEdit, sellerEditSave, sellerReset, sellerToggle,
   changePass, changeName,
